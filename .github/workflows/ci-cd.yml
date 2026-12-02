@@ -1,0 +1,199 @@
+name: CI/CD
+
+# Pull requests: test + build only.
+# Push to main / version tags: additionally publish Docker images to GHCR.
+# Optional deploy jobs are switched on with repository *variables* (Settings > Secrets and variables > Actions > Variables):
+#   ENABLE_SSH_DEPLOY=true     deploy the compose stack to your own server over SSH
+#   ENABLE_MODAL_DEPLOY=true   deploy the AI risk model to Modal
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  backend:
+    name: Backend tests
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: backend/requirements.txt
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+      - name: Unit tests (risk model, routing, alerts, simulation, NLP, i18n)
+        run: python run_tests.py
+      - name: The real FastAPI app imports cleanly
+        run: python -c "from app.main import app; print('OK:', app.title)"
+
+  integration:
+    name: API + PostGIS integration
+    needs: backend
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgis/postgis:16-3.4
+        env:
+          POSTGRES_USER: ner
+          POSTGRES_PASSWORD: ner
+          POSTGRES_DB: ner
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U ner -d ner"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    env:
+      DATABASE_URL: postgresql+psycopg2://ner:ner@localhost:5432/ner
+      WEATHER_MODE: simulated
+      GPS_API_KEY: ci-key
+      SMOKE_API_KEY: ci-key
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: backend/requirements.txt
+      - run: pip install -r backend/requirements.txt
+      - name: Start the API (seeds the network and trains the models)
+        working-directory: backend
+        run: |
+          nohup uvicorn app.main:app --port 8000 > "$RUNNER_TEMP/api.log" 2>&1 &
+          for i in $(seq 1 90); do
+            if curl -sf http://localhost:8000/api/health > /dev/null; then echo "API is up"; exit 0; fi
+            sleep 2
+          done
+          echo "API did not become healthy"; cat "$RUNNER_TEMP/api.log"; exit 1
+      - name: Smoke-test every API area against real PostGIS
+        run: python backend/scripts/smoke_test.py http://localhost:8000 --write
+      - name: GPS endpoint rejects a missing API key
+        run: |
+          code=$(curl -s -o /dev/null -w "%{http_code}" -X POST http://localhost:8000/api/gps \
+            -H "Content-Type: application/json" -d '{"plate":"AS01 GC 4821","lng":91.7,"lat":26.1}')
+          test "$code" = "401"
+      - name: API log
+        if: always()
+        run: cat "$RUNNER_TEMP/api.log" || true
+
+  frontend:
+    name: Frontend build
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - name: Install dependencies
+        run: if [ -f package-lock.json ]; then npm ci; else npm install; fi
+      - name: Build (Vite + Tailwind)
+        run: npm run build
+
+  docker:
+    name: Publish ${{ matrix.name }} image
+    needs: [backend, integration, frontend]
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    strategy:
+      fail-fast: false
+      matrix:
+        name: [backend, frontend]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Lower-case repository name (GHCR requires it)
+        id: repo
+        run: echo "name=${GITHUB_REPOSITORY,,}" >> "$GITHUB_OUTPUT"
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ghcr.io/${{ steps.repo.outputs.name }}/${{ matrix.name }}
+          tags: |
+            type=ref,event=branch
+            type=semver,pattern={{version}}
+            type=sha
+      - uses: docker/build-push-action@v6
+        with:
+          context: ./${{ matrix.name }}
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha,scope=${{ matrix.name }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.name }}
+
+  deploy-modal:
+    name: Deploy risk model to Modal
+    needs: backend
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && vars.ENABLE_MODAL_DEPLOY == 'true'
+    runs-on: ubuntu-latest
+    env:
+      MODAL_TOKEN_ID: ${{ secrets.MODAL_TOKEN_ID }}
+      MODAL_TOKEN_SECRET: ${{ secrets.MODAL_TOKEN_SECRET }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install modal
+      - name: Deploy
+        run: modal deploy modal_app/risk_inference.py
+
+  deploy-server:
+    name: Deploy to server (SSH + Docker Compose)
+    needs: docker
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && vars.ENABLE_SSH_DEPLOY == 'true'
+    runs-on: ubuntu-latest
+    environment: production
+    env:
+      DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+      DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
+      DEPLOY_PATH: ${{ secrets.DEPLOY_PATH }}
+      DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Lower-case repository name
+        id: repo
+        run: echo "name=${GITHUB_REPOSITORY,,}" >> "$GITHUB_OUTPUT"
+      - name: Configure SSH
+        run: |
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$DEPLOY_SSH_KEY" > ~/.ssh/id_deploy
+          chmod 600 ~/.ssh/id_deploy
+          ssh-keyscan -H "$DEPLOY_HOST" >> ~/.ssh/known_hosts
+      - name: Copy compose file
+        run: scp -i ~/.ssh/id_deploy docker-compose.yml "$DEPLOY_USER@$DEPLOY_HOST:$DEPLOY_PATH/docker-compose.yml"
+      - name: Pull new images and restart
+        env:
+          BACKEND_IMAGE: ghcr.io/${{ steps.repo.outputs.name }}/backend:main
+          FRONTEND_IMAGE: ghcr.io/${{ steps.repo.outputs.name }}/frontend:main
+        run: |
+          ssh -i ~/.ssh/id_deploy "$DEPLOY_USER@$DEPLOY_HOST" \
+            "cd '$DEPLOY_PATH' && export BACKEND_IMAGE='$BACKEND_IMAGE' FRONTEND_IMAGE='$FRONTEND_IMAGE' && \
+             docker compose pull backend frontend && docker compose up -d --no-build --remove-orphans && docker image prune -f"

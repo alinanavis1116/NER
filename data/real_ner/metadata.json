@@ -1,0 +1,12 @@
+{
+  "project": "TrailSense NER",
+  "region": "North Eastern Region, India",
+  "sources": [
+    {"name": "OpenStreetMap via Geofabrik", "url": "https://download.geofabrik.de/asia/india/north-eastern-zone.html", "dataset": "north-eastern-zone-latest.osm.pbf", "purpose": "Road network and routing geometry", "status": "download-on-demand", "attribution": "© OpenStreetMap contributors"},
+    {"name": "North Eastern Spatial Data Repository", "url": "https://www.nesdr.gov.in/", "purpose": "Regional spatial/terrain/disaster layers", "status": "manual selection; verify access and license"},
+    {"name": "Open-Meteo", "url": "https://open-meteo.com/en/docs", "purpose": "Current and forecast precipitation at platform hubs", "status": "integrated in existing backend; API fallback may be simulated"},
+    {"name": "IMD", "url": "https://mausam.imd.gov.in/", "purpose": "Official weather observations and warnings", "status": "source reference; integration requires permitted endpoint/data"},
+    {"name": "ISRO Bhuvan", "url": "https://bhuvan.nrsc.gov.in/", "purpose": "Public geospatial and hazard layers", "status": "manual layer selection; verify terms"}
+  ],
+  "data_quality": "The starter seed asset register and ML labels are illustrative/synthetic. Record source date, license, CRS, coverage, and validation for each downloaded operational dataset."
+}

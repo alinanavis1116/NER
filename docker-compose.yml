@@ -1,0 +1,62 @@
+# Local run:      docker compose up --build        ->  http://localhost:8080
+# With real OSM roads (see README): docker compose --profile osrm up --build
+# Production:     images come from GHCR (set BACKEND_IMAGE / FRONTEND_IMAGE), see .github/workflows/ci-cd.yml
+services:
+  db:
+    image: postgis/postgis:16-3.4
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-ner}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-ner}
+      POSTGRES_DB: ${POSTGRES_DB:-ner}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-ner} -d ${POSTGRES_DB:-ner}"]
+      interval: 5s
+      timeout: 5s
+      retries: 15
+    restart: unless-stopped
+
+  backend:
+    build: ./backend
+    image: ${BACKEND_IMAGE:-ner-backend:local}
+    environment:
+      DATABASE_URL: postgresql+psycopg2://${POSTGRES_USER:-ner}:${POSTGRES_PASSWORD:-ner}@db:5432/${POSTGRES_DB:-ner}
+      CORS_ORIGINS: ${CORS_ORIGINS:-*}
+      WEATHER_MODE: ${WEATHER_MODE:-live}
+      SIMULATE_GPS: ${SIMULATE_GPS:-true}
+      GPS_API_KEY: ${GPS_API_KEY:-}
+      OSRM_URL: ${OSRM_URL:-}
+      MODAL_INFERENCE_URL: ${MODAL_INFERENCE_URL:-}
+      UPLOAD_DIR: /srv/uploads
+    volumes:
+      - uploads:/srv/uploads
+    ports:
+      - "${API_PORT:-8000}:8000"
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: unless-stopped
+
+  frontend:
+    build: ./frontend
+    image: ${FRONTEND_IMAGE:-ner-frontend:local}
+    ports:
+      - "${WEB_PORT:-8080}:80"
+    depends_on:
+      backend:
+        condition: service_healthy
+    restart: unless-stopped
+
+  # Optional self-hosted OpenStreetMap routing engine (OSRM). Prepare the data first (README).
+  osrm:
+    profiles: ["osrm"]
+    image: ghcr.io/project-osrm/osrm-backend:latest
+    command: osrm-routed --algorithm mld /data/region.osrm
+    volumes:
+      - ./osrm-data:/data:ro
+    restart: unless-stopped
+
+volumes:
+  pgdata:
+  uploads:

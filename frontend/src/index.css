@@ -1,0 +1,39 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html, body, #root { height: 100%; }
+  body {
+    @apply bg-sand-100 font-sans text-bark-800 antialiased;
+    background-image:
+      url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='240' height='240' viewBox='0 0 240 240'%3E%3Cg fill='none' stroke='%2397b98d' stroke-opacity='.22' stroke-width='1'%3E%3Cpath d='M-10 60c40-30 70 20 110-5s70-40 150-5'/%3E%3Cpath d='M-10 90c40-30 70 20 110-5s70-40 150-5'/%3E%3Cpath d='M-10 120c40-30 70 20 110-5s70-40 150-5'/%3E%3Cpath d='M-10 190c50-40 80 30 120 0s60-30 140 0'/%3E%3C/g%3E%3C/svg%3E");
+  }
+  h1, h2, h3 { @apply font-display text-moss-900; }
+  button { @apply focus:outline-none focus-visible:ring-2 focus-visible:ring-moss-500 focus-visible:ring-offset-1; }
+  select, input, textarea { @apply focus:outline-none focus:ring-2 focus:ring-moss-400; }
+}
+
+@layer components {
+  .card { @apply rounded-2xl border border-bark-100 bg-white/90 shadow-leaf backdrop-blur; }
+  .btn { @apply inline-flex items-center justify-center gap-1.5 rounded-xl px-3.5 py-2 text-sm font-semibold transition disabled:cursor-not-allowed disabled:opacity-50; }
+  .btn-primary { @apply btn bg-moss-600 text-white hover:bg-moss-700; }
+  .btn-ghost { @apply btn border border-bark-200 bg-white text-bark-700 hover:bg-sand-100; }
+  .btn-danger { @apply btn bg-clay-500 text-white hover:bg-clay-600; }
+  .field { @apply w-full rounded-xl border border-bark-200 bg-white px-3 py-2 text-sm text-bark-800 placeholder:text-bark-300; }
+  .label { @apply mb-1 block text-xs font-semibold uppercase tracking-wide text-bark-500; }
+  .chip { @apply inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-semibold; }
+}
+
+.maplibregl-map { font-family: inherit; }
+.hub-marker { display: flex; flex-direction: column; align-items: center; cursor: pointer; }
+.hub-dot { width: 14px; height: 14px; border-radius: 9999px; border: 2px solid #fff; box-shadow: 0 1px 4px rgba(0,0,0,.35); }
+.hub-dot.depot { width: 18px; height: 18px; border-radius: 6px; transform: rotate(45deg); }
+.hub-label { margin-top: 2px; font-size: 10px; font-weight: 600; color: #2b1f16; text-shadow: 0 0 3px #fff, 0 0 3px #fff, 0 0 3px #fff; white-space: nowrap; pointer-events: none; }
+.veh-marker { width: 30px; height: 30px; border-radius: 9999px; border: 2px solid #fff; box-shadow: 0 2px 6px rgba(0,0,0,.4); display: flex; align-items: center; justify-content: center; cursor: pointer; transition: box-shadow .2s; }
+.veh-marker.selected { box-shadow: 0 0 0 4px rgba(63,127,140,.55), 0 2px 6px rgba(0,0,0,.4); }
+.veh-marker.anomaly { outline: 3px dashed #7c3aed; outline-offset: 2px; }
+.veh-arrow { width: 16px; height: 16px; transition: transform .8s linear; }
+.inc-marker { width: 26px; height: 26px; display: flex; align-items: center; justify-content: center; cursor: pointer; filter: drop-shadow(0 2px 3px rgba(0,0,0,.4)); }
+.pick-marker { width: 22px; height: 22px; border-radius: 9999px; background: #b5533c; border: 3px solid #fff; box-shadow: 0 2px 6px rgba(0,0,0,.4); }
+.maplibregl-ctrl-attrib { font-size: 10px; }

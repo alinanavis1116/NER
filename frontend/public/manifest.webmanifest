@@ -1,0 +1,10 @@
+{
+  "name": "Trailsense NER",
+  "short_name": "Trailsense",
+  "description": "Predict before you reroute - logistics and accessibility intelligence for North East India",
+  "start_url": "/#/report",
+  "display": "standalone",
+  "background_color": "#faf6ee",
+  "theme_color": "#325130",
+  "icons": [{ "src": "/favicon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }]
+}

@@ -1,0 +1,35 @@
+__pycache__/
+*.pyc
+.env
+node_modules/
+dist/
+backend/uploads/
+osrm-data/
+.DS_Store
+
+# Real regional datasets and locally processed OSRM graph (download on demand)
+osrm-data/*.osm.pbf
+osrm-data/*.osrm
+osrm-data/*.osrm.*
+.env
+
+# Secrets and environment files
+.env*
+!.env.example
+
+# Dependencies and virtual environments
+node_modules/
+.venv/
+venv/
+__pycache__/
+*.pyc
+
+# Build files
+build/
+dist/
+
+# Local system files
+.DS_Store
+Thumbs.db
+
+!.env.example
